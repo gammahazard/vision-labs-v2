@@ -296,7 +296,7 @@ WS connection drives data; an independent `requestAnimationFrame` loop drives re
 2. **Valid cookie, missing `radar_id` query → 4400.**
 3. **Valid cookie, unknown `radar_id` → 4404.** Register no radar; open WS with `?radar_id=nope`.
 4. **Valid cookie + registered radar + new XADD entry → message received on WS.** Register `radar1`, open WS, push one frame to the stream via FakeRedis's `xadd`-equivalent helper, assert the browser receives JSON with `frame_seq` + `target_count` + parsed `targets` list.
-5. **Radar `enabled=false` does NOT block the WS.** Document this in the test docstring: `enabled` is enforced at *ingest* (POST `/api/radars/ingest`), not at *read* (the WS just streams what's in the stream). If you want to hide a radar's data on the UI side, deregister it instead.
+5. **Radar `enabled=false` does NOT block the WS.** Document this in the test docstring: `enabled` is enforced at *ingest* (the UDP listener — see `routes/radars/udp_ingest.py`), not at *read* (the WS just streams what's in the stream). If you want to hide a radar's data on the UI side, deregister it instead.
 
 **No JS tests.** Consistent with how the rest of the dashboard treats client-side code (camera page, AI page, etc.). The Canvas renderer is pure transform math + drawing — failure modes are visually obvious in the manual smoke at the end of the implementation plan.
 

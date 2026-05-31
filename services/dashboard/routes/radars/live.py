@@ -41,7 +41,21 @@ async def _stream_targets(ws: WebSocket, r, stream_key: str) -> None:
     last_id = _INITIAL_STREAM_ID
     while True:
         try:
-            resp = r.xread({stream_key: last_id}, block=_XREAD_BLOCK_MS, count=_XREAD_COUNT)
+            # Run the sync redis-py xread in a worker thread so the asyncio
+            # event loop stays free to process concurrent activity (notably
+            # the UDP listener that's writing to this stream). Without
+            # to_thread() the sync xread blocks the loop for up to
+            # _XREAD_BLOCK_MS, starving the UDP listener of CPU; the radar's
+            # UDP packets pile up in the kernel buffer and get drained in
+            # bursts AFTER each xread returns, which means xread's "$"
+            # sentinel always just misses each new XADD. Confirmed via
+            # `redis-cli MONITOR` during bring-up.
+            resp = await asyncio.to_thread(
+                r.xread,
+                {stream_key: last_id},
+                block=_XREAD_BLOCK_MS,
+                count=_XREAD_COUNT,
+            )
         except WebSocketDisconnect:
             return
         except Exception as e:

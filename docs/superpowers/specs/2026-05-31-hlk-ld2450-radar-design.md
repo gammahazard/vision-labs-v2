@@ -1,7 +1,7 @@
 # HLK-LD2450 Radar Integration — Design Spec
 
 **Date:** 2026-05-31
-**Status:** Approved (brainstorming phase)
+**Status:** ⚠️ **Superseded** — The HTTP ingest path described below was implemented (PR #103) then replaced by a UDP fast-path before any user-visible release. The R4 WiFi's HTTP-over-AT-bridge architecture caps single-radar throughput at ~3 Hz, which is below the radar's native 10 Hz rate; UDP bypasses this. Refer to `services/dashboard/routes/radars/udp_ingest.py` for the active implementation. The `/api/radars/ingest` HTTP endpoint described in this spec has been **fully removed**; CRUD endpoints on `/api/radars/` remain.
 **Author:** brainstorming session with user
 
 ---

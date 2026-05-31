@@ -339,6 +339,10 @@ services:
       context: ./services/dashboard
     ports:
       - "8080:8080"
+      # UDP fast-path for radar ingest (bypasses HTTP-over-AT-bridge cap
+      # on the Arduino R4 WiFi — see routes/radars/udp_ingest.py).
+      # Docker auto-creates the corresponding Windows Firewall rule.
+      - "8081:8081/udp"
     volumes:
       - ./contracts:/app/contracts:ro
       # Bind-mount the frontend so UI edits (HTML/CSS/JS) go live on browser

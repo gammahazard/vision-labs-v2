@@ -1,15 +1,20 @@
 // HLK-LD2450 radar ingest firmware for Arduino R4 WiFi.
-// See README.md for wiring + build instructions.
+//
+// Reads 30-byte frames from the radar on Serial1 (256000 baud), parses each
+// frame, and fires it to the dashboard as a UDP datagram. UDP because the
+// R4 WiFi's HTTP-over-AT-bridge architecture caps single-radar throughput
+// at ~3 Hz, while UDP sustains 55+ Hz on the same hardware. See
+// udp_client.h for the protocol details, and routes/radars/udp_ingest.py
+// on the dashboard side for the receiver.
 
 #include "ld2450.h"
-#include "http_client.h"
+#include "udp_client.h"
 #include "secrets.h"
 
-static IngestClient ingest;
+static UdpClient udp_client;
 static uint8_t  frame_buf[LD2450_FRAME_LEN];
 static uint8_t  frame_idx = 0;
 static uint32_t frame_seq = 0;
-static bool     halted = false;
 static unsigned long last_led_toggle_ms = 0;
 static bool     led_state = false;
 
@@ -17,7 +22,7 @@ void setup() {
   Serial.begin(115200);        // USB-CDC (debug log)
   Serial1.begin(256000);       // LD2450 UART
   pinMode(LED_BUILTIN, OUTPUT);
-  ingest.begin();
+  udp_client.begin();
   Serial.println("[radar] booted");
 }
 
@@ -31,23 +36,20 @@ static void resync() {
 
 void loop() {
   unsigned long now_ms = millis();
-  ingest.poll_wifi(now_ms);
+  udp_client.poll_wifi(now_ms);
 
-  bool wifi = ingest.wifi_up();
-  unsigned long led_period = halted ? 100 : (wifi ? 0 : 500);
+  // LED status: solid when WiFi is up, slow blink when down.
+  bool wifi = udp_client.wifi_up();
+  unsigned long led_period = wifi ? 0 : 500;
   if (led_period > 0 && (now_ms - last_led_toggle_ms) >= led_period) {
     led_state = !led_state;
     digitalWrite(LED_BUILTIN, led_state ? HIGH : LOW);
     last_led_toggle_ms = now_ms;
-  } else if (wifi && !halted) {
+  } else if (wifi) {
     digitalWrite(LED_BUILTIN, HIGH);
   }
 
-  if (halted) {
-    while (Serial1.available()) Serial1.read();
-    return;
-  }
-
+  // Pull bytes from Serial1, one frame at a time.
   while (Serial1.available() && frame_idx < LD2450_FRAME_LEN) {
     frame_buf[frame_idx++] = (uint8_t)Serial1.read();
   }
@@ -66,18 +68,9 @@ void loop() {
   frame_idx = 0;
   frame_seq++;
 
-  bool halt = false;
-  int status = ingest.post_frame(fr, frame_seq, halt);
-  if (halt) {
-    halted = true;
-    Serial.print("[radar] HALT: auth status ");
-    Serial.println(status);
-    return;
-  }
-  if (status < 0) {
-    Serial.println("[radar] post: transport error");
-  } else if (status != 200) {
-    Serial.print("[radar] post status ");
-    Serial.println(status);
+  // Fire-and-forget UDP. If a packet drops, the next one (100 ms later)
+  // supersedes — exactly the right semantics for live radar position.
+  if (!udp_client.send_frame(fr, frame_seq)) {
+    Serial.println("[radar] udp send failed");
   }
 }

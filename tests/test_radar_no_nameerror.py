@@ -2,6 +2,7 @@
 underlying handlers can be invoked with stub inputs without NameError /
 AttributeError / ImportError (the R3-split bug class — see CLAUDE.md §0)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from routes.radars import router as radars_router  # noqa: E402
 from routes.radars import crud as crud_mod  # noqa: E402
-from routes.radars import ingest as ingest_mod  # noqa: E402
+from routes.radars import udp_ingest as udp_mod  # noqa: E402
+from routes.radars._shared import hash_token  # noqa: E402
 
 REGRESSION_MARKERS = (
     "is not defined",
@@ -82,8 +84,6 @@ class _FakeRedis:
 def client(monkeypatch):
     fr = _FakeRedis()
     monkeypatch.setattr(crud_mod, "_get_redis", lambda: fr)
-    monkeypatch.setattr(ingest_mod, "_get_redis", lambda: fr)
-    monkeypatch.setattr(ingest_mod, "_rate_limiter", ingest_mod.RateLimiter())
     app = FastAPI()
     app.include_router(radars_router)
     return TestClient(app), fr
@@ -98,11 +98,10 @@ def _no_regression_marker(response_text: str) -> None:
 
 def test_imports_clean_and_router_composed():
     assert radars_router is not None
-    # The parent router exposes /api/radars/ + /api/radars/{id} + /api/radars/ingest
+    # CRUD-only HTTP surface; ingest is UDP (registered separately in server.py)
     paths = {r.path for r in radars_router.routes}
     assert "/api/radars/" in paths
     assert "/api/radars/{radar_id}" in paths
-    assert "/api/radars/ingest" in paths
 
 
 def test_crud_post_returns_clean_response(client):
@@ -126,24 +125,27 @@ def test_crud_delete_unknown_returns_clean_response(client):
     _no_regression_marker(r.text)
 
 
-def test_ingest_without_bearer_returns_clean_401(client):
-    c, _ = client
-    r = c.post(
-        "/api/radars/ingest",
-        json={"fw_version": "0.1.0", "frame_seq": 1, "targets": []},
-    )
-    assert r.status_code == 401
-    _no_regression_marker(r.text)
+def test_udp_process_packet_no_token(client):
+    """UDP handler — bad-input path runs without NameError. Smoke only;
+    behavior is exercised more thoroughly in test_radar_udp_ingest.py."""
+    _, fr = client
+    result = udp_mod.process_packet(fr, b"{}", ("192.168.5.13", 8082))
+    assert result == "no_token"
 
 
-def test_ingest_with_valid_bearer_returns_clean_response(client):
-    c, _ = client
-    created = c.post("/api/radars/", json={"name": "smoke"}).json()
-    token = created["bearer_token"]
-    r = c.post(
-        "/api/radars/ingest",
-        json={"fw_version": "0.1.0", "frame_seq": 1, "targets": []},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert r.status_code == 200
-    _no_regression_marker(r.text)
+def test_udp_process_packet_valid_path(client, monkeypatch):
+    """UDP handler — happy path runs without NameError."""
+    _, fr = client
+    monkeypatch.setattr(udp_mod, "_rate_limiter", udp_mod.RateLimiter(max_per_sec=100))
+    token = "deadbeef" * 6   # 48 chars
+    fr.hashes["radars:registry"] = {
+        "radar1": json.dumps({
+            "id": "radar1", "name": "x",
+            "bearer_token_hash": hash_token(token), "enabled": True,
+        }),
+    }
+    packet = json.dumps({
+        "token": token, "fw_version": "0.1.0", "frame_seq": 1, "targets": [],
+    }).encode("utf-8")
+    result = udp_mod.process_packet(fr, packet, ("192.168.5.13", 8082))
+    assert result == "ok"
