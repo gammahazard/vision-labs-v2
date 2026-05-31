@@ -9,6 +9,7 @@ Release images publish to `ghcr.io/gammahazard/vision-labs/<service>:<tag>` (`:v
 ## [Unreleased]
 
 ### Added
+- **Radar screen UI** — new `/radar.html` page with live Canvas dots on a polar grid, per-target coordinate labels + speed, multi-radar dropdown. WebSocket at `/ws/radar`. *Requires dashboard restart.*
 - **HLK-LD2450 mmWave radar ingest** — Arduino R4 WiFi parses LD2450 frames and POSTs to new `/api/radars/ingest`; bearer-token gated; data lands in Redis stream `radar:targets:<id>`. UI deferred to Phase 2. *Requires dashboard restart.*
 
 ### Fixed

@@ -459,6 +459,10 @@ async def startup():
 from websocket import register as register_websocket
 register_websocket(app)
 
+# /ws/radar — live radar target frames (mirrors the websocket.py pattern)
+from routes.radars.live import register as register_radar_ws
+register_radar_ws(app)
+
 
 # ---------------------------------------------------------------------------
 # Static Files — Serve frontend
