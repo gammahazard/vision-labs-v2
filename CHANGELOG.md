@@ -12,6 +12,9 @@ Release images publish to `ghcr.io/gammahazard/vision-labs/<service>:<tag>` (`:v
 - **Radar screen UI** — new `/radar.html` page with live Canvas dots on a polar grid, per-target coordinate labels + speed, multi-radar dropdown. WebSocket at `/ws/radar`. *Requires dashboard restart.*
 - **HLK-LD2450 mmWave radar ingest** — Arduino R4 WiFi parses LD2450 frames and POSTs to new `/api/radars/ingest`; bearer-token gated; data lands in Redis stream `radar:targets:<id>`. UI deferred to Phase 2. *Requires dashboard restart.*
 
+### Changed
+- **Shared navbar component** — navbar HTML moved into `js/core/nav.js` as a source-of-truth `_NAV_LINKS` array; 6 dashboard pages collapse their navbar to one `<nav data-active="...">` line. Adding a future tab is a one-line edit. Radar page gains mobile styling. *Requires hard-refresh.*
+
 ### Fixed
 - **Orchestrator now recovers partial-profile failures on host restart** — added a startup pass that issues `compose up -d --no-recreate` for every enabled profile, so cam2-cam20 detectors (`restart: on-failure`) that exited cleanly during a WSL/Docker stop come back even when sibling services in the same profile survived. Was: periodic reconcile diffs profile sets and `running_profiles()` marks a profile "up" if ANY service is running, so missing detectors stayed dead until manually restarted. *Requires orchestrator rebuild.*
 - **Setup wizard verify step on fresh installs** — `/api/stats` exempted from the setup-gate so the frames-in-stream poll returns 200, not 409. *Requires dashboard restart.*
