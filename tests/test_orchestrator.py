@@ -999,6 +999,90 @@ class TestReconcile:
 
 
 # ===========================================================================
+# 7b. Startup reconcile — partial-profile recovery after host restart
+# ===========================================================================
+class TestStartupReconcile:
+    """startup_reconcile() runs once per orchestrator boot and idempotently
+    calls compose_up_profile() for every enabled profile, even ones the
+    periodic reconcile would skip because running_profiles() counts a
+    profile as "up" if ANY of its services is running.
+
+    Real-world bug: after a WSL/Docker restart, cam2-cam20 detectors
+    (restart: on-failure) don't auto-recover from clean SIGTERM exits.
+    The ingester/recorder/tracker (restart: unless-stopped) do come back,
+    so running_profiles() returns {cam2}; reconcile() sees desired==actual
+    and no-ops, leaving the detectors dead. This pass forces an explicit
+    up -d --no-recreate per desired profile so missing services start."""
+
+    def test_calls_compose_up_for_every_desired_profile(
+        self, fake_redis, restrict_profiles, monkeypatch
+    ):
+        # Two cameras enabled, both "look up" at profile level — the case
+        # the periodic reconcile would skip.
+        fake_redis._hashes[orchestrator.REGISTRY_KEY] = {
+            "cam1": json.dumps({"id": "cam1", "enabled": True}),
+            "cam2": json.dumps({"id": "cam2", "enabled": True}),
+        }
+        monkeypatch.setattr(orchestrator, "running_profiles",
+                            lambda: {"cam1", "cam2"})
+        up_calls = []
+        monkeypatch.setattr(orchestrator, "compose_up_profile",
+                            lambda r, p: up_calls.append(p))
+
+        orchestrator.startup_reconcile(fake_redis)
+        assert sorted(up_calls) == ["cam1", "cam2"]
+
+    def test_skips_disabled_cameras(
+        self, fake_redis, restrict_profiles, monkeypatch
+    ):
+        fake_redis._hashes[orchestrator.REGISTRY_KEY] = {
+            "cam1": json.dumps({"id": "cam1", "enabled": True}),
+            "cam2": json.dumps({"id": "cam2", "enabled": False}),
+        }
+        monkeypatch.setattr(orchestrator, "running_profiles", lambda: set())
+        up_calls = []
+        monkeypatch.setattr(orchestrator, "compose_up_profile",
+                            lambda r, p: up_calls.append(p))
+
+        orchestrator.startup_reconcile(fake_redis)
+        assert up_calls == ["cam1"]
+
+    def test_redis_hiccup_does_not_call_compose_up(
+        self, fake_redis, restrict_profiles, monkeypatch
+    ):
+        # Same safety property as the periodic reconcile: if the registry
+        # is unreadable, do nothing rather than guess.
+        fake_redis.hgetall_should_raise = True
+        up_calls = []
+        monkeypatch.setattr(orchestrator, "compose_up_profile",
+                            lambda r, p: up_calls.append(p))
+
+        orchestrator.startup_reconcile(fake_redis)
+        assert up_calls == []
+
+    def test_never_calls_compose_down(
+        self, fake_redis, restrict_profiles, monkeypatch
+    ):
+        # Startup pass is up-only — it must NEVER tear anything down,
+        # even if running_profiles() reports a profile that's not in the
+        # registry. The periodic reconcile handles the down side; we don't
+        # want a transient docker-ps blip at boot to wipe a camera.
+        fake_redis._hashes[orchestrator.REGISTRY_KEY] = {
+            "cam1": json.dumps({"id": "cam1", "enabled": True}),
+        }
+        monkeypatch.setattr(orchestrator, "running_profiles",
+                            lambda: {"cam1", "cam2"})
+        down_calls = []
+        monkeypatch.setattr(orchestrator, "compose_up_profile",
+                            lambda r, p: None)
+        monkeypatch.setattr(orchestrator, "compose_down_profile",
+                            lambda r, p: down_calls.append(p))
+
+        orchestrator.startup_reconcile(fake_redis)
+        assert down_calls == []
+
+
+# ===========================================================================
 # 8. _run_compose subprocess wrapper
 # ===========================================================================
 class TestRunCompose:

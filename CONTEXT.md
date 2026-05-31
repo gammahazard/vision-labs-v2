@@ -226,6 +226,7 @@ The v0 design is therefore: two models, two backbones, two safetensors files on 
   - `running = docker compose ps --services --filter status=running` matched against `-{slot}` suffix
   - `to_start = desired - running` → `compose --profile X up -d --no-recreate <services>` (180s timeout)
   - `to_stop = running - desired` → `compose stop <services>` (90s) then `compose rm -f -s <services>` (30s)
+- **Startup pass (`startup_reconcile`):** runs once per orchestrator boot, before the safety-net loop. Issues `compose up -d --no-recreate` for every enabled profile unconditionally. Covers the partial-profile gap that the set-diff reconcile misses: after a host (WSL/Docker) restart, cam2-cam20 detectors (`restart: on-failure`) don't auto-recover from a clean SIGTERM exit, while sibling services in the same profile (`restart: unless-stopped`) do — leaving `running_profiles()` reporting "camN up" while a detector is actually dead.
 - **Audit stream** `orchestrator:audit` (maxlen 500) with `{action, profile, success, detail, timestamp}`.
 - **`ALLOWED_PROFILES=cam1,cam2,...,cam20`** strict allowlist — refuses any other profile name. See docker-compose.yml's orchestrator block for the canonical comma-separated list.
 - **Critical safety rules (orchestrator.py):**
