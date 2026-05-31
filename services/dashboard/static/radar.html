@@ -43,6 +43,13 @@
             pointer-events: none;
         }
         .empty-overlay.hidden { display: none; }
+
+        /* Narrow viewports — header band stacks if needed (status pill drops
+           to its own line); coordinate labels condense in radar.js. */
+        @media (max-width: 700px) {
+            .radar-header { flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+            .radar-header h1 { font-size: 16px; }
+        }
     </style>
 </head>
 
@@ -64,6 +71,6 @@
     </div>
 
     <script src="js/core/nav.js?v=5"></script>
-    <script src="js/pages/radar.js?v=1"></script>
+    <script src="js/pages/radar.js?v=2"></script>
 </body>
 </html>

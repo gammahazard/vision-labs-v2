@@ -110,6 +110,10 @@
     // Targets — trails (older = fainter) + current dot + coord label
     // -----------------------------------------------------------------
     function drawTargets() {
+        // On narrow viewports, drop the "T0:" prefix from labels to save
+        // ~25 px of horizontal space per target (helps when targets are
+        // close together on a phone screen).
+        const narrow = window.innerWidth <= 700;
         let anyActive = false;
         for (let slot = 0; slot < 3; slot++) {
             const trail = trails[slot];
@@ -137,10 +141,11 @@
             ctx.lineWidth = 1.5;
             ctx.stroke();
 
-            // Coordinate label
+            // Coordinate label — full on desktop, condensed on narrow screens
             ctx.fillStyle = 'white';
             ctx.font = '11px monospace';
-            ctx.fillText(`T${slot}: (${cur.x}, ${cur.y})`, p.px + 10, p.py - 2);
+            const label = narrow ? `(${cur.x}, ${cur.y})` : `T${slot}: (${cur.x}, ${cur.y})`;
+            ctx.fillText(label, p.px + 10, p.py - 2);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
             ctx.font = '10px monospace';
             ctx.fillText(`${cur.speed} cm/s`, p.px + 10, p.py + 11);
