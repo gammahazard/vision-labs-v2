@@ -83,3 +83,6 @@ services/prometheus/metrics_token
 # Vehicle-attributes training assets — local-only, multi-GB datasets + checkpoints.
 datasets/
 training-output/
+
+# LocateAnything POC — throwaway, non-commercial model experiment. Never commit.
+locate-poc/
