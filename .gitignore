@@ -86,3 +86,6 @@ training-output/
 
 # LocateAnything POC — throwaway, non-commercial model experiment. Never commit.
 locate-poc/
+
+# Superpowers brainstorming session mockups — local-only, regenerated per session.
+.superpowers/
