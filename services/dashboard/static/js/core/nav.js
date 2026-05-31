@@ -23,6 +23,70 @@
 (function () {
     "use strict";
 
+    // -----------------------------------------------------------------
+    // Navbar source-of-truth — adding a tab is a one-line edit here,
+    // not a fan-out across every HTML page.
+    //
+    // Each page declares its identity with `<nav class="navbar"
+    // data-active="<key>"></nav>`. renderNav() finds those containers
+    // and injects the navbar markup, marking the matching link active.
+    // -----------------------------------------------------------------
+    const _NAV_LINKS = [
+        {key: "home",       href: "/",                  icon: "🏠", label: "Home"},
+        {key: "detail",     href: "/single.html",       icon: "📺", label: "Detail view"},
+        {key: "cameras",    href: "/cameras.html",      icon: "📹", label: "Cameras"},
+        {key: "radar",      href: "/radar.html",        icon: "🛰️", label: "Radar"},
+        {key: "ai",         href: "/ai.html",           icon: "🤖", label: "AI"},
+        {key: "telegram",   href: "/telegram.html",     icon: "🔐", label: "Telegram"},
+        {key: "monitoring", href: "/monitoring.html",   icon: "📊", label: "Monitoring"},
+    ];
+
+    function renderNav() {
+        // Build the navbar via the DOM API (no innerHTML — matches the
+        // project's policy of avoiding HTML-string assembly even for
+        // hardcoded inputs; the safe-by-construction path is the rule).
+        const containers = document.querySelectorAll('nav.navbar[data-active]');
+        for (const nav of containers) {
+            // Idempotent: skip already-populated containers (defensive against
+            // double init or a partial server-side render).
+            if (nav.children.length > 0) continue;
+            const activeKey = nav.getAttribute("data-active") || "";
+
+            const left = document.createElement("div");
+            left.className = "navbar-left";
+
+            const brand = document.createElement("a");
+            brand.href = "/";
+            brand.className = "navbar-brand";
+            const logo = document.createElement("span");
+            logo.className = "navbar-logo";
+            logo.textContent = "◉";
+            brand.appendChild(logo);
+            brand.appendChild(document.createTextNode(" Vision Labs"));
+            left.appendChild(brand);
+
+            const linksDiv = document.createElement("div");
+            linksDiv.className = "navbar-links";
+            for (const L of _NAV_LINKS) {
+                const a = document.createElement("a");
+                a.href = L.href;
+                a.className = L.key === activeKey
+                    ? "nav-link nav-link--active"
+                    : "nav-link";
+                a.textContent = `${L.icon} ${L.label}`;
+                linksDiv.appendChild(a);
+            }
+            left.appendChild(linksDiv);
+
+            nav.appendChild(left);
+        }
+    }
+
+    // Render synchronously on script execution. Pages load nav.js at the
+    // bottom of <body>, so the <nav> placeholder already exists in the DOM
+    // by the time we run — no flash of unstyled content.
+    renderNav();
+
     let _camerasCache = null;
     let _camerasCacheTs = 0;
     const CACHE_MS = 30_000;

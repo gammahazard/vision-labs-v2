@@ -229,22 +229,7 @@
 </head>
 
 <body>
-    <nav class="navbar">
-        <div class="navbar-left">
-            <a href="/" class="navbar-brand">
-                <span class="navbar-logo">◉</span> Vision Labs
-            </a>
-            <div class="navbar-links">
-                <a href="/" class="nav-link nav-link--active">🏠 Home</a>
-                <a href="/single.html" class="nav-link">📺 Detail view</a>
-                <a href="/cameras.html" class="nav-link">📹 Cameras</a>
-                <a href="/radar.html" class="nav-link">🛰️ Radar</a>
-                <a href="/ai.html" class="nav-link">🤖 AI</a>
-                <a href="/telegram.html" class="nav-link">🔐 Telegram</a>
-                <a href="/monitoring.html" class="nav-link">📊 Monitoring</a>
-            </div>
-        </div>
-    </nav>
+    <nav class="navbar" data-active="home"></nav>
 
     <div class="grid" id="grid">
         <div class="empty">Loading cameras...</div>
@@ -625,7 +610,7 @@
     <script src="js/lib/dompurify.min.js?v=1"></script>
     <script src="js/lib/safe-html.js?v=1"></script>
     <script src="js/dashboard/events.js?v=24"></script>
-    <script src="js/core/nav.js?v=4"></script>
+    <script src="js/core/nav.js?v=5"></script>
     <!-- Account + Browse panels on the home page — both share their scripts
          with single.html so behavior matches one-to-one. -->
     <script src="js/core/auth.js?v=7"></script>

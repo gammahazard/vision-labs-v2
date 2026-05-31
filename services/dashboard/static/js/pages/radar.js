@@ -12,6 +12,7 @@
     const MAX_RANGE_MM = 6500;             // visible radius (a touch past the 6m spec)
     const TRAIL_LENGTH = 30;               // ~3 sec of history at 10 Hz
     const STALE_OFFLINE_MS = 5000;         // no message for >5s → status flips offline
+    const RATE_WINDOW_MS = 5000;           // sliding window for fps calculation
     const SLOT_COLORS = [
         'rgba(239, 68, 68, 0.95)',         // T0 red
         'rgba(59, 130, 246, 0.95)',        // T1 blue
@@ -23,11 +24,14 @@
     const selectEl = document.getElementById('radarSelect');
     const statusPill = document.getElementById('statusPill');
     const statusText = document.getElementById('statusText');
+    const ratePill = document.getElementById('ratePill');
     const emptyOverlay = document.getElementById('emptyOverlay');
 
     // Per-slot ring buffer of {x, y, speed} positions.
     let trails = [[], [], []];
     let lastMessageAt = 0;
+    // Ring buffer of message arrival timestamps (ms) for live-rate calculation.
+    let messageTimestamps = [];
     let ws = null;
     let backoff = 1000;
     let currentRadarId = null;
@@ -110,6 +114,10 @@
     // Targets — trails (older = fainter) + current dot + coord label
     // -----------------------------------------------------------------
     function drawTargets() {
+        // On narrow viewports, drop the "T0:" prefix from labels to save
+        // ~25 px of horizontal space per target (helps when targets are
+        // close together on a phone screen).
+        const narrow = window.innerWidth <= 700;
         let anyActive = false;
         for (let slot = 0; slot < 3; slot++) {
             const trail = trails[slot];
@@ -137,10 +145,11 @@
             ctx.lineWidth = 1.5;
             ctx.stroke();
 
-            // Coordinate label
+            // Coordinate label — full on desktop, condensed on narrow screens
             ctx.fillStyle = 'white';
             ctx.font = '11px monospace';
-            ctx.fillText(`T${slot}: (${cur.x}, ${cur.y})`, p.px + 10, p.py - 2);
+            const label = narrow ? `(${cur.x}, ${cur.y})` : `T${slot}: (${cur.x}, ${cur.y})`;
+            ctx.fillText(label, p.px + 10, p.py - 2);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
             ctx.font = '10px monospace';
             ctx.fillText(`${cur.speed} cm/s`, p.px + 10, p.py + 11);
@@ -163,6 +172,7 @@
                 setStatus('offline', currentRadarId);
             }
         }
+        updateRatePill();
 
         requestAnimationFrame(render);
     }
@@ -170,6 +180,38 @@
     function setStatus(kind, label) {
         statusPill.className = 'status-pill ' + kind;
         statusText.textContent = label ? `${kind} — ${label}` : kind;
+    }
+
+    // Compute frames/sec from the sliding-window timestamp buffer and color
+    // the pill: green ≥8 Hz (healthy at 10 Hz native), amber 1-8 Hz
+    // (degraded — usually WiFi or radar issue), red <1 Hz (broken).
+    //
+    // Effective-window guard: when the WS reconnects, the browser can deliver
+    // a small backlog of TCP-buffered messages within 1-2 ms of each other.
+    // Computing rate = (count - 1) / span gave nonsense numbers like 6900 Hz
+    // in that case. Now we divide by the LARGER of (elapsed since oldest
+    // timestamp) or 1 second — so the denominator never collapses to ~0.
+    function updateRatePill() {
+        if (!ratePill) return;
+        const now = Date.now();
+        // Trim stale timestamps so the pill drops to 0 when the WS goes silent.
+        const cutoff = now - RATE_WINDOW_MS;
+        while (messageTimestamps.length > 0 && messageTimestamps[0] < cutoff) {
+            messageTimestamps.shift();
+        }
+        // Need at least 3 samples before the rate is meaningful — protects
+        // against the reconnect-burst spike that artificially compresses
+        // the first two timestamps into the same millisecond.
+        if (messageTimestamps.length < 3) {
+            ratePill.classList.add('hidden');
+            return;
+        }
+        const elapsedSec = (now - messageTimestamps[0]) / 1000;
+        const denomSec = Math.max(elapsedSec, 1);   // never less than 1s
+        const rate = messageTimestamps.length / denomSec;
+        const tier = rate >= 8 ? 'good' : (rate >= 1 ? 'degraded' : 'bad');
+        ratePill.className = 'rate-pill ' + tier;
+        ratePill.textContent = `${rate.toFixed(1)} Hz`;
     }
 
     // -----------------------------------------------------------------
@@ -183,11 +225,22 @@
         ws.onopen = () => {
             lastMessageAt = Date.now();
             backoff = 1000;
+            // Clear stale rate-buffer on reconnect — old timestamps from
+            // before the disconnect would otherwise mix with fresh ones
+            // and skew the rate reading until they age out of the window.
+            messageTimestamps = [];
             setStatus('online', radarId);
         };
 
         ws.onmessage = (event) => {
-            lastMessageAt = Date.now();
+            const now = Date.now();
+            lastMessageAt = now;
+            // Track for live-rate display. Trim entries older than the window.
+            messageTimestamps.push(now);
+            const cutoff = now - RATE_WINDOW_MS;
+            while (messageTimestamps.length > 0 && messageTimestamps[0] < cutoff) {
+                messageTimestamps.shift();
+            }
             let msg;
             try { msg = JSON.parse(event.data); } catch (e) { return; }
             const seen = new Set();
@@ -252,6 +305,7 @@
             selectEl.value = startId;
             selectEl.addEventListener('change', () => {
                 trails = [[], [], []];
+                messageTimestamps = [];
                 if (ws) ws.close(1000);
                 connectWS(selectEl.value);
             });
