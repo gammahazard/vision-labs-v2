@@ -164,6 +164,7 @@ from routes.telegram_access import router as telegram_access_router
 from routes.metrics import router as metrics_router, start_metrics_collector
 from routes.recordings import router as recordings_router
 from routes.cameras import router as cameras_router
+from routes.radars import router as radars_router
 from routes.containers import router as containers_router
 from routes.locate import router as locate_router
 from routes.setup import router as setup_router, is_setup_complete, auto_mark_complete_if_preexisting
@@ -182,6 +183,7 @@ app.include_router(telegram_access_router)
 app.include_router(metrics_router)
 app.include_router(recordings_router)
 app.include_router(cameras_router)
+app.include_router(radars_router)
 app.include_router(containers_router)
 app.include_router(locate_router)
 app.include_router(setup_router)
@@ -196,6 +198,7 @@ _AUTH_EXEMPT = {
     "/api/login-bg",
     "/css/style.css", "/js/core/auth.js", "/favicon.ico", "/favicon.svg",
     "/metrics",
+    "/api/radars/ingest",  # cookie-less Arduino; gated by bearer at route level
 }
 
 
@@ -306,6 +309,7 @@ _SETUP_GATE_EXEMPT_EXACT = {
     "/api/cameras/test-rtsp",  # ffprobe check before saving
     "/api/cameras/onvif-stream-uri",  # SOAP to a discovered cam
     "/api/stats",              # verify step polls this for frames_in_stream
+    "/api/radars/ingest",      # flashed radar shouldn't 409 during fresh-install wizard
 }
 _SETUP_GATE_EXEMPT_PREFIXES = ("/api/setup/", "/api/auth/", "/static/")
 

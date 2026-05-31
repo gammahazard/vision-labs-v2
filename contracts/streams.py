@@ -233,3 +233,17 @@ class EventMessage:
     #   direction: str               — "entering", "leaving", "stationary"
     #   face_match: str | None       — known face label if recognized
     #   confidence: float            — overall event confidence
+
+
+# ---------------------------------------------------------------------------
+# Radar (HLK-LD2450 family) — Phase 1
+# ---------------------------------------------------------------------------
+# Coordinate convention: +Y is "straight out" from the radar's front face
+# (the side with the visible PCB antenna traces). +X is 90° clockwise from
+# +Y when viewed from above (for a wall-mounted radar: +X is to its right
+# as it looks outward). Values are signed millimeters; max range ~6 m.
+# Speed is signed cm/s. The radar tracks up to 3 simultaneous targets.
+
+RADAR_TARGETS_STREAM = "radar:targets:{radar_id}"  # producer: dashboard ingest route
+RADAR_STATE_KEY = "radar_state:{radar_id}"          # hash w/ last_seen_ts, target_count, fw_version
+RADARS_REGISTRY_KEY = "radars:registry"             # hash radar_id -> JSON config
