@@ -185,19 +185,30 @@
     // Compute frames/sec from the sliding-window timestamp buffer and color
     // the pill: green ≥8 Hz (healthy at 10 Hz native), amber 1-8 Hz
     // (degraded — usually WiFi or radar issue), red <1 Hz (broken).
+    //
+    // Effective-window guard: when the WS reconnects, the browser can deliver
+    // a small backlog of TCP-buffered messages within 1-2 ms of each other.
+    // Computing rate = (count - 1) / span gave nonsense numbers like 6900 Hz
+    // in that case. Now we divide by the LARGER of (elapsed since oldest
+    // timestamp) or 1 second — so the denominator never collapses to ~0.
     function updateRatePill() {
         if (!ratePill) return;
+        const now = Date.now();
         // Trim stale timestamps so the pill drops to 0 when the WS goes silent.
-        const cutoff = Date.now() - RATE_WINDOW_MS;
+        const cutoff = now - RATE_WINDOW_MS;
         while (messageTimestamps.length > 0 && messageTimestamps[0] < cutoff) {
             messageTimestamps.shift();
         }
-        if (messageTimestamps.length < 2) {
+        // Need at least 3 samples before the rate is meaningful — protects
+        // against the reconnect-burst spike that artificially compresses
+        // the first two timestamps into the same millisecond.
+        if (messageTimestamps.length < 3) {
             ratePill.classList.add('hidden');
             return;
         }
-        const span = (messageTimestamps[messageTimestamps.length - 1] - messageTimestamps[0]) / 1000;
-        const rate = span > 0 ? (messageTimestamps.length - 1) / span : 0;
+        const elapsedSec = (now - messageTimestamps[0]) / 1000;
+        const denomSec = Math.max(elapsedSec, 1);   // never less than 1s
+        const rate = messageTimestamps.length / denomSec;
         const tier = rate >= 8 ? 'good' : (rate >= 1 ? 'degraded' : 'bad');
         ratePill.className = 'rate-pill ' + tier;
         ratePill.textContent = `${rate.toFixed(1)} Hz`;
@@ -214,6 +225,10 @@
         ws.onopen = () => {
             lastMessageAt = Date.now();
             backoff = 1000;
+            // Clear stale rate-buffer on reconnect — old timestamps from
+            // before the disconnect would otherwise mix with fresh ones
+            // and skew the rate reading until they age out of the window.
+            messageTimestamps = [];
             setStatus('online', radarId);
         };
 
