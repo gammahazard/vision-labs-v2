@@ -1,0 +1,13 @@
+# Per-install secrets — never commit
+**/secrets.h
+
+# Arduino build artifacts
+build/
+*.elf
+*.bin
+*.hex
+*.map
+
+# IDE files
+.vscode/
+.cache/
