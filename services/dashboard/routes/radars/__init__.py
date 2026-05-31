@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from .crud import router as _crud_router
 from .ingest import router as _ingest_router
 
-router = APIRouter()
+router = APIRouter(prefix="/api/radars", tags=["radars"])
 router.include_router(_crud_router)
 router.include_router(_ingest_router)
 
