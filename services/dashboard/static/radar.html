@@ -44,6 +44,19 @@
         }
         .empty-overlay.hidden { display: none; }
 
+        /* Live frame-rate pill. Color tracks health: green ≥8 Hz (healthy at
+           radar's native 10 Hz), amber 1-8 Hz (degraded — usually WiFi),
+           red <1 Hz (broken). Hidden until at least one frame arrives so we
+           don't show "0.0 Hz" forever on a never-online connection. */
+        .rate-pill {
+            font-family: monospace; font-size: 12px;
+            padding: 4px 10px; border-radius: 999px;
+        }
+        .rate-pill.hidden { display: none; }
+        .rate-pill.good     { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+        .rate-pill.degraded { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+        .rate-pill.bad      { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+
         /* Narrow viewports — header band stacks if needed (status pill drops
            to its own line); coordinate labels condense in radar.js. */
         @media (max-width: 700px) {
@@ -63,6 +76,9 @@
             <span class="dot"></span>
             <span id="statusText">connecting…</span>
         </span>
+        <span id="ratePill" class="rate-pill hidden" title="Frames per second received from the radar — should be ~10 Hz when healthy">
+            -- Hz
+        </span>
     </div>
 
     <div class="canvas-wrap">
@@ -71,6 +87,6 @@
     </div>
 
     <script src="js/core/nav.js?v=5"></script>
-    <script src="js/pages/radar.js?v=2"></script>
+    <script src="js/pages/radar.js?v=3"></script>
 </body>
 </html>

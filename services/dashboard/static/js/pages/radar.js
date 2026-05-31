@@ -12,6 +12,7 @@
     const MAX_RANGE_MM = 6500;             // visible radius (a touch past the 6m spec)
     const TRAIL_LENGTH = 30;               // ~3 sec of history at 10 Hz
     const STALE_OFFLINE_MS = 5000;         // no message for >5s → status flips offline
+    const RATE_WINDOW_MS = 5000;           // sliding window for fps calculation
     const SLOT_COLORS = [
         'rgba(239, 68, 68, 0.95)',         // T0 red
         'rgba(59, 130, 246, 0.95)',        // T1 blue
@@ -23,11 +24,14 @@
     const selectEl = document.getElementById('radarSelect');
     const statusPill = document.getElementById('statusPill');
     const statusText = document.getElementById('statusText');
+    const ratePill = document.getElementById('ratePill');
     const emptyOverlay = document.getElementById('emptyOverlay');
 
     // Per-slot ring buffer of {x, y, speed} positions.
     let trails = [[], [], []];
     let lastMessageAt = 0;
+    // Ring buffer of message arrival timestamps (ms) for live-rate calculation.
+    let messageTimestamps = [];
     let ws = null;
     let backoff = 1000;
     let currentRadarId = null;
@@ -168,6 +172,7 @@
                 setStatus('offline', currentRadarId);
             }
         }
+        updateRatePill();
 
         requestAnimationFrame(render);
     }
@@ -175,6 +180,27 @@
     function setStatus(kind, label) {
         statusPill.className = 'status-pill ' + kind;
         statusText.textContent = label ? `${kind} — ${label}` : kind;
+    }
+
+    // Compute frames/sec from the sliding-window timestamp buffer and color
+    // the pill: green ≥8 Hz (healthy at 10 Hz native), amber 1-8 Hz
+    // (degraded — usually WiFi or radar issue), red <1 Hz (broken).
+    function updateRatePill() {
+        if (!ratePill) return;
+        // Trim stale timestamps so the pill drops to 0 when the WS goes silent.
+        const cutoff = Date.now() - RATE_WINDOW_MS;
+        while (messageTimestamps.length > 0 && messageTimestamps[0] < cutoff) {
+            messageTimestamps.shift();
+        }
+        if (messageTimestamps.length < 2) {
+            ratePill.classList.add('hidden');
+            return;
+        }
+        const span = (messageTimestamps[messageTimestamps.length - 1] - messageTimestamps[0]) / 1000;
+        const rate = span > 0 ? (messageTimestamps.length - 1) / span : 0;
+        const tier = rate >= 8 ? 'good' : (rate >= 1 ? 'degraded' : 'bad');
+        ratePill.className = 'rate-pill ' + tier;
+        ratePill.textContent = `${rate.toFixed(1)} Hz`;
     }
 
     // -----------------------------------------------------------------
@@ -192,7 +218,14 @@
         };
 
         ws.onmessage = (event) => {
-            lastMessageAt = Date.now();
+            const now = Date.now();
+            lastMessageAt = now;
+            // Track for live-rate display. Trim entries older than the window.
+            messageTimestamps.push(now);
+            const cutoff = now - RATE_WINDOW_MS;
+            while (messageTimestamps.length > 0 && messageTimestamps[0] < cutoff) {
+                messageTimestamps.shift();
+            }
             let msg;
             try { msg = JSON.parse(event.data); } catch (e) { return; }
             const seen = new Set();
@@ -257,6 +290,7 @@
             selectEl.value = startId;
             selectEl.addEventListener('change', () => {
                 trails = [[], [], []];
+                messageTimestamps = [];
                 if (ws) ws.close(1000);
                 connectWS(selectEl.value);
             });
