@@ -90,6 +90,7 @@ The 📍 Locate button then appears in the AI tab's image panel. First use downl
 - **DVR recording** — 1-hour MPEG-TS segments, browseable through the dashboard with date + camera filters
 - **Drawable zones** with per-time-of-day alert rules (always / night-only / log / ignore / dead zone)
 - **Up to 20 cameras** out of the box (symmetric `cam1`–`cam20` slots, orchestrator-managed). The real cap is GPU VRAM, not the slot count — a 16 GB card with AI chat off comfortably handles 7+ cameras at 'n' detector models; a 24 GB 3090 with chat off pushes 12+. The wizard estimates a number for your hardware.
+- **mmWave radar support** (HLK-LD2450) — optional non-camera sensor that tracks up to 3 humans simultaneously at 10 Hz. Pairs with an Arduino R4 WiFi over UART; the Arduino fires UDP datagrams to the dashboard. Live polar-grid "Radar" tab shows target positions in real time; data lands in `radar:targets:<id>` Redis streams for downstream consumers. See `firmware/radar/` for the Arduino sketch and `CONTEXT.md §20` for architecture.
 - **Prometheus + Grafana monitoring** — linked from the dashboard's System Monitor tab (Grafana is bound to `127.0.0.1` for security; reach it on the host or via an SSH tunnel)
 - **Optional open-vocabulary "Locate" tool** — drop an image in the AI tab, type what to find ("vehicle", "license plate"), get it back with boxes drawn. Powered by `nvidia/LocateAnything-3B`. **Opt-in** via `docker-compose.locate.yml`; the model is **non-commercial** (NVIDIA License) and downloads at runtime — see [below](#optional-locate-tool)
 

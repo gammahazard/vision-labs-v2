@@ -967,4 +967,58 @@ When a feature breaks, here's where it usually broke:
 
 ---
 
+## 20. Radar sensors (HLK-LD2450)
+
+The dashboard supports the **HLK-LD2450 mmWave radar** as a non-camera sensor type. Radars track up to 3 humans simultaneously (x/y in mm, signed speed in cm/s) at ~10 Hz native rate and stream into the same Redis-based pipeline cameras use. Standalone — separate registry, separate stream, no per-cam profile gate, no orchestrator coupling.
+
+### 20.1 Data path
+
+```
+HLK-LD2450 ──UART(256000)──> Arduino R4 WiFi ──UDP──> dashboard :8081 ──XADD──> radar:targets:<id> ──WS──> browser canvas
+   sensor                        firmware                  udp_ingest.py            Redis stream         live.py + radar.js
+```
+
+- **Wire format:** UDP datagrams, JSON body, ~250 B each. See `services/dashboard/routes/radars/udp_ingest.py` for the receiving schema.
+- **Auth:** bearer token (48 hex chars) inlined in each UDP packet. Token's sha256 is checked against `radars:registry`. Same trust model as HTTP `Authorization: Bearer` — plaintext on a LAN.
+- **Why UDP, not HTTP:** Arduino R4's HTTP-over-AT-bridge architecture caps single-radar throughput at ~3 Hz (confirmed empirically + via arduino/uno-r4-wifi-usb-bridge#55). UDP sustains 55+ Hz on the same hardware. Loss-tolerant matches the data: a dropped packet is fine since the next 100 ms supersedes.
+
+### 20.2 Where things live
+
+| Piece | Path |
+|---|---|
+| UDP ingest listener (asyncio DatagramProtocol on :8081) | `services/dashboard/routes/radars/udp_ingest.py` |
+| WebSocket live-view (browser → Redis tail) | `services/dashboard/routes/radars/live.py` |
+| CRUD endpoints (register / list / delete) | `services/dashboard/routes/radars/crud.py` |
+| Shared helpers (token hash, rate limit, registry lookup) | `services/dashboard/routes/radars/_shared.py` |
+| Stream/registry key constants | `contracts/streams.py` (`RADAR_TARGETS_STREAM`, `RADAR_STATE_KEY`, `RADARS_REGISTRY_KEY`) |
+| Browser canvas + WS client | `services/dashboard/static/radar.html` + `js/pages/radar.js` |
+| Arduino firmware | `firmware/radar/` (`radar.ino`, `udp_client.h`, `ld2450.h`, `secrets.example.h`) |
+
+### 20.3 Redis surfaces
+
+- **`radars:registry`** — hash, `radar_id → JSON config` (`{id, name, mount_x_mm, mount_y_mm, mount_angle_deg, enabled, bearer_token_hash, created_at}`). Mirror of `cameras:registry`. Bearer token is **never** stored in plaintext — only `sha256(token)`.
+- **`radar:targets:<radar_id>`** — stream, one entry per radar frame. Fields: `frame_seq` (uint32, monotonic since Arduino boot), `target_count` (0–3), `targets` (JSON list of `{slot, x, y, speed, res}`). `MAXLEN ~ 10000` ≈ 17 min history at 10 Hz.
+- **`radar_state:<radar_id>`** — hash, `{last_seen_ts, target_count, fw_version, client_addr}`. 30-second TTL refreshed on every accepted packet — disappears when the radar goes offline.
+
+### 20.4 Network setup
+
+- `docker-compose.yml` maps `8081:8081/udp` on the dashboard service. Docker Desktop auto-creates the matching Windows Firewall rule on Windows hosts. If packets aren't arriving despite the Arduino sending, manually add the rule:
+  ```powershell
+  New-NetFirewallRule -DisplayName "VL Radar UDP" -Direction Inbound -Protocol UDP -LocalPort 8081 -Action Allow
+  ```
+- The Arduino must reach the dashboard host's port 8081 from whatever WiFi network it joins. **Cross-subnet routing works** (the router handles it) but the WiFi RTT to the Arduino itself can be 50–100 ms with WiFiS3's modem-sleep (the library doesn't expose a knob to disable it — verified by reading the header). UDP fire-and-forget means RTT doesn't bottleneck throughput.
+
+### 20.5 Coordinate system
+
+Radar-relative, not world-relative. +Y is straight out the radar's front face (where the visible PCB antenna traces are); +X is 90° clockwise from +Y when viewed from above. (0, 0) is the radar itself. Phase 3's mount-config UI will map per-radar coords onto a floor plan via the stored `mount_x_mm` / `mount_y_mm` / `mount_angle_deg`; for now the dashboard renders dots in the radar's own frame on a polar grid.
+
+### 20.6 Gotchas
+
+- **WebSocket xread must run off-loop.** `services/dashboard/routes/radars/live.py` wraps `r.xread(block=100)` in `asyncio.to_thread()`. If you ever revert that, the UDP listener will be starved of CPU because sync xread holds the asyncio event loop for the full block duration — UDP packets pile up in the kernel buffer between xreads and the WS handler always just misses each XADD with its `"$"` sentinel. Verified live during bring-up via `redis-cli MONITOR`.
+- **Arduino R4 WiFi is 2.4 GHz only.** The on-board ESP32-S3 is single-band; 5 GHz SSIDs aren't visible to it.
+- **Radar BT broadcasts on by default.** The LD2450 advertises an `HLK-LD2450` device that the official Hi-Link Android app can talk to (it can change frame rate, sensitivity, etc.). Phone connections can put the radar in a low-output-rate config — symptom is steady ≤1 Hz on the dashboard despite green WiFi. Recovery: factory-reset via the Android app, OR keep BT off on nearby devices.
+- **Sign-bit polarity verified during bring-up.** LD2450 uses sign-magnitude (high-byte MSB = 1 means positive), not two's complement. The polarity is confirmed in `firmware/radar/ld2450.h:ld2450_decode_signed()` — don't flip without re-verifying against captured live frames.
+
+---
+
 End of CONTEXT.md. When in doubt about what something does or how it talks to other services, search this file first — but trust the source code over the doc if they disagree.
