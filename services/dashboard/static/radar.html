@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vision Labs — Radar</title>
+    <meta name="description" content="Live HLK-LD2450 radar target view for Vision Labs">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="css/style.css?v=10">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; background: #0a0f1c; }
+        .radar-page { display: flex; flex-direction: column; height: 100vh; }
+        .radar-header {
+            display: flex; align-items: center; gap: 16px;
+            padding: 12px 24px; background: #0c1426;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .radar-header h1 { margin: 0; font-size: 18px; color: #e5e7eb; font-weight: 600; }
+        .radar-header select {
+            background: #1f2937; color: #e5e7eb; border: 1px solid #374151;
+            padding: 6px 12px; border-radius: 6px; font-family: inherit; font-size: 14px;
+        }
+        .radar-header select.hidden { display: none; }
+        .status-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px;
+            font-size: 12px; font-family: monospace;
+        }
+        .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+        .status-pill.online { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+        .status-pill.online .dot { background: #22c55e; }
+        .status-pill.offline { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+        .status-pill.offline .dot { background: #ef4444; }
+        .status-pill.disconnected { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+        .status-pill.disconnected .dot { background: #f59e0b; }
+        .canvas-wrap { flex: 1; position: relative; background: #0a0f1c; }
+        canvas { display: block; width: 100%; height: 100%; }
+        .empty-overlay {
+            position: absolute; bottom: 20px; right: 24px;
+            color: rgba(255, 255, 255, 0.4); font-family: monospace; font-size: 13px;
+            pointer-events: none;
+        }
+        .empty-overlay.hidden { display: none; }
+    </style>
+</head>
+
+<body class="radar-page">
+    <nav class="navbar">
+        <div class="navbar-left">
+            <a href="/" class="navbar-brand">
+                <span class="navbar-logo">◉</span> Vision Labs
+            </a>
+            <div class="navbar-links">
+                <a href="/" class="nav-link">🏠 Home</a>
+                <a href="/single.html" class="nav-link">📺 Detail view</a>
+                <a href="/cameras.html" class="nav-link">📹 Cameras</a>
+                <a href="/radar.html" class="nav-link nav-link--active">🛰️ Radar</a>
+                <a href="/ai.html" class="nav-link">🤖 AI</a>
+                <a href="/telegram.html" class="nav-link">🔐 Telegram</a>
+                <a href="/monitoring.html" class="nav-link">📊 Monitoring</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="radar-header">
+        <h1>🛰️ Radar</h1>
+        <select id="radarSelect" class="hidden"></select>
+        <span id="statusPill" class="status-pill disconnected">
+            <span class="dot"></span>
+            <span id="statusText">connecting…</span>
+        </span>
+    </div>
+
+    <div class="canvas-wrap">
+        <canvas id="radarCanvas"></canvas>
+        <div id="emptyOverlay" class="empty-overlay hidden">No targets in view</div>
+    </div>
+
+    <script src="js/core/nav.js?v=1"></script>
+    <script src="js/pages/radar.js?v=1"></script>
+</body>
+</html>
