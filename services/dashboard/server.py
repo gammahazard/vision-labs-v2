@@ -198,7 +198,6 @@ _AUTH_EXEMPT = {
     "/api/login-bg",
     "/css/style.css", "/js/core/auth.js", "/favicon.ico", "/favicon.svg",
     "/metrics",
-    "/api/radars/ingest",  # cookie-less Arduino; gated by bearer at route level
 }
 
 
@@ -309,7 +308,6 @@ _SETUP_GATE_EXEMPT_EXACT = {
     "/api/cameras/test-rtsp",  # ffprobe check before saving
     "/api/cameras/onvif-stream-uri",  # SOAP to a discovered cam
     "/api/stats",              # verify step polls this for frames_in_stream
-    "/api/radars/ingest",      # flashed radar shouldn't 409 during fresh-install wizard
 }
 _SETUP_GATE_EXEMPT_PREFIXES = ("/api/setup/", "/api/auth/", "/static/")
 
@@ -462,6 +460,11 @@ register_websocket(app)
 # /ws/radar — live radar target frames (mirrors the websocket.py pattern)
 from routes.radars.live import register as register_radar_ws
 register_radar_ws(app)
+
+# UDP fast-path ingest on :8081 — bypasses HTTP-over-AT-bridge throughput cap
+# on the Arduino R4 WiFi. See routes/radars/udp_ingest.py for the rationale.
+from routes.radars.udp_ingest import register as register_radar_udp
+register_radar_udp(app)
 
 
 # ---------------------------------------------------------------------------
