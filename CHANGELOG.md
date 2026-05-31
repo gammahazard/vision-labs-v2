@@ -8,6 +8,9 @@ Release images publish to `ghcr.io/gammahazard/vision-labs/<service>:<tag>` (`:v
 
 ## [Unreleased]
 
+### Fixed
+- **Setup wizard verify step on fresh installs** — `/api/stats` exempted from the setup-gate so the frames-in-stream poll returns 200, not 409. *Requires dashboard restart.*
+
 ## [0.4.0] — 2026-05-27
 
 ### Added

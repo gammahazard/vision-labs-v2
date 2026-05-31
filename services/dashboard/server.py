@@ -305,6 +305,7 @@ _SETUP_GATE_EXEMPT_EXACT = {
     "/api/cameras/discover",   # ONVIF scan
     "/api/cameras/test-rtsp",  # ffprobe check before saving
     "/api/cameras/onvif-stream-uri",  # SOAP to a discovered cam
+    "/api/stats",              # verify step polls this for frames_in_stream
 }
 _SETUP_GATE_EXEMPT_PREFIXES = ("/api/setup/", "/api/auth/", "/static/")
 
