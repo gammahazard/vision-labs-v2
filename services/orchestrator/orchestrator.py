@@ -416,6 +416,41 @@ def _audit(r: redis.Redis, action: str, profile: str, success: bool,
         logger.warning(f"Audit write failed: {e}")
 
 
+def startup_reconcile(r: redis.Redis) -> None:
+    """Force `compose up -d --no-recreate` for every enabled profile on
+    orchestrator boot, regardless of `running_profiles()` state.
+
+    Why this is separate from the periodic `reconcile()`: that pass diffs
+    sets of *profiles*, and `running_profiles()` marks a profile "up" as
+    soon as ANY of its services is running. After a host (WSL/Docker)
+    restart, cam2-cam20's ingester/recorder/tracker (`restart:
+    unless-stopped`) come back on their own, but the detectors
+    (`restart: on-failure` per CLAUDE.md §10) don't auto-recover from
+    a clean SIGTERM exit. The periodic reconcile then sees
+    desired=={camN} == actual=={camN} and no-ops, leaving the dead
+    detectors dead.
+
+    `compose_up_profile` already passes `--no-recreate`, so this is
+    idempotent: already-running containers are untouched, missing ones
+    are started. Up-only by design — never tears anything down.
+    """
+    desired = desired_profiles(r)
+    if desired is None:
+        # Registry unreadable — same safety as reconcile(). The periodic
+        # loop will retry once Redis is healthy.
+        logger.warning("Startup reconcile: registry unreadable, skipping")
+        return
+    if not desired:
+        logger.info("Startup reconcile: no enabled cameras")
+        return
+    logger.info(f"Startup reconcile: forcing up -d for {sorted(desired)}")
+    for profile in sorted(desired):
+        try:
+            compose_up_profile(r, profile)
+        except Exception as e:
+            logger.warning(f"Startup up for {profile} failed: {e}")
+
+
 def reconcile(r: redis.Redis) -> None:
     """Compare desired vs running profiles and apply the diff.
 
@@ -826,6 +861,15 @@ def main() -> None:
     cfg_r = make_redis_client(decode_responses=True, host=REDIS_HOST, port=REDIS_PORT)
     cfg_t = threading.Thread(target=config_apply_listen_loop, args=(cfg_r,), daemon=True)
     cfg_t.start()
+
+    # One-shot startup pass: force `compose up -d --no-recreate` for every
+    # enabled profile. Recovers partial-profile failures (e.g. a cam2
+    # detector exited cleanly during a WSL/Docker restart while the
+    # ingester/recorder survived) that the set-diff reconcile would miss.
+    try:
+        startup_reconcile(r)
+    except Exception as e:
+        logger.warning(f"Startup reconcile error: {e}")
 
     # Safety-net reconcile loop. `_SHUTDOWN.wait(timeout=N)` is a
     # responsive sleep — SIGTERM unblocks immediately instead of
