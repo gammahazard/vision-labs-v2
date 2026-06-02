@@ -93,6 +93,8 @@ For a deeper walk through Redis streams/keys, pub/sub channels, and service-by-s
 
 **GPU placement** is driven by two env vars: `DETECTOR_GPU` (pose/vehicle/face) and `CHAT_GPU` (ollama). Defaults are `0` for both — runs on a single GPU. On a dual-GPU rig set `CHAT_GPU=1` to keep the chat LLM off the detector card. The first-run wizard picks sensible values from the probed VRAM/model names; you can also edit `.env` directly. GPU indices match `nvidia-smi -L` order (`CUDA_DEVICE_ORDER=PCI_BUS_ID` is set inside every GPU service).
 
+**Radar is not a container.** The optional HLK-LD2450 mmWave radar runs on external hardware (an Arduino R4 WiFi) and fires UDP datagrams to a listener that lives *inside the dashboard process* (bound to `:8081/udp`). There's no separate radar service to deploy or GPU to allocate — registering a radar through the dashboard and flashing the Arduino is all it takes. See `firmware/radar/` and [CONTEXT.md §20](CONTEXT.md).
+
 ---
 
 ## 4. Manual setup
@@ -354,6 +356,9 @@ People count, inference time, GPU status, Redis memory cards, plus an "Open Graf
 ### Telegram Access Manager (`telegram.html`)
 If a bot token isn't configured yet, the page shows the **inline connect flow** — paste your @BotFather token, send `/start` to the bot, the dashboard captures your `chat_id` automatically. Once configured, the page becomes the user management UI: approve/revoke bot users with role-based access (admin/user), plus an access log viewer. A "🤖 Bot connection" card with a "Reconnect bot" button lets you swap to a different bot or re-pair from a different Telegram account.
 
+### Radar (`radar.html`)
+Live polar-grid display of HLK-LD2450 mmWave radar targets. Up to 3 humans are tracked simultaneously as dots with fading motion trails and live coordinate + speed labels, over a range-ring grid showing the radar's forward ~120° field of view. A dropdown switches between registered radars (hidden when only one exists); a status pill shows online/offline and a frame-rate pill shows the live Hz (green ≥8 Hz, amber 1–8, red <1). Data arrives over a WebSocket (`/ws/radar`) that tails the `radar:targets:<id>` Redis stream. The radar hardware itself talks to the dashboard over **UDP** via an Arduino R4 WiFi — see [§3 Service map](#3-service-map) and `firmware/radar/` for the sketch.
+
 ### Login (`login.html`)
 Session-based authentication with blurred camera background. **On first login with the default `admin/admin`, the server refuses every route except `/api/auth/change-password` until you rotate.** The session token carries a `must_change` flag so the gate can't be bypassed by a curl client ignoring the UI. Minimum new password length is 8 characters; "admin" is explicitly rejected as a new password.
 
@@ -424,6 +429,7 @@ detections:pose:cam1          ← Pose detector publishes person bboxes + keypoi
 detections:vehicle:cam1       ← Vehicle detector publishes vehicle bboxes + embedded frame
 events:cam1                   ← Tracker publishes semantic events
 identities:cam1               ← Face recognizer publishes identity matches
+radar:targets:radar1          ← UDP ingest publishes radar frames (up to 3 targets, x/y/speed)
 telegram:access_log           ← Bot commands: full audit trail of access attempts
 ```
 
@@ -440,6 +446,8 @@ frame_hd:cam1                   ← Ingester: latest HD frame, 5s TTL
 detection_frame:pose:cam1       ← Pose detector: the exact frame current bboxes were computed from
 detection_frame:vehicle:*       ← Vehicle detector: same pattern
 cameras:registry                ← Dashboard: hash of registered cameras (id → JSON config)
+radars:registry                 ← Dashboard: hash of registered radars (id → JSON config; bearer token stored hashed)
+radar_state:radar1              ← UDP ingest: last-seen ts / target count / fw version, 30s TTL (gone = offline)
 telegram:users                  ← Dashboard: approved Telegram users
 telegram:last_offset            ← Dashboard: persisted Telegram update offset (so restart doesn't replay updates)
 person_snapshot:*               ← Tracker: detection-time frame captures (2h TTL)

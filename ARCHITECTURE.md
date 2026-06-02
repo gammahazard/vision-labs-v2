@@ -221,6 +221,7 @@ Vision Labs is an **event-driven microservice system** running on a single host 
 | `detections:vehicle:{camera_id}` | vehicle-detector | tracker | `{detections: JSON, inference_ms, timestamp}` |
 | `events:{camera_id}` | tracker | dashboard poller | `{event_type, person_id, bbox, zone, alert_level, ...}` |
 | `identities:{camera_id}` | face-recognizer | dashboard | `{identities: JSON}` |
+| `radar:targets:{radar_id}` | dashboard UDP ingest | dashboard `/ws/radar` | `{frame_seq, target_count, targets: JSON[{slot, x, y, speed, res}]}` — `MAXLEN ~ 10000` |
 | `telegram:access_log` | bot_commands | dashboard (Telegram page) | `{user_id, username, action, authorized, timestamp}` |
 | `orchestrator:audit` | orchestrator | dashboard (camera status badges) | `{action, profile, success, detail, timestamp}` — last 500 actions taken by the orchestrator (up / down / no-op) |
 
@@ -239,6 +240,8 @@ Vision Labs is an **event-driven microservice system** running on a single host 
 | `telegram:users` | dashboard (Telegram Access Manager) | bot_commands | `{user_id: JSON{chat_id, name, role, approved_at}}` |
 | `telegram:last_offset` | bot_commands | bot_commands | Persisted Telegram update offset — restored at startup so restarts don't replay old commands |
 | `cameras:registry` | dashboard (cameras page) | every service (per-camera config + detector flags) | Hash keyed by camera_id; JSON value with `id`, `name`, `rtsp_sub`, `rtsp_main`, `enabled`, `detect_persons`, `detect_vehicles`, `detect_faces`, `gpu_id`, location, timestamps |
+| `radars:registry` | dashboard (radar CRUD) | dashboard UDP ingest + `/ws/radar` | Hash keyed by radar_id; JSON value with `id`, `name`, `mount_x_mm`, `mount_y_mm`, `mount_angle_deg`, `enabled`, `bearer_token_hash` (sha256 — never plaintext), `created_at` |
+| `radar_state:{radar_id}` | dashboard UDP ingest | dashboard (status pill) | `{last_seen_ts, target_count, fw_version, client_addr}` — 30s TTL; absence = radar offline |
 | `cameras:events` *(pub/sub channel)* | dashboard cameras CRUD | orchestrator | Tiny JSON payload `{action, camera_id, ts}` that nudges the orchestrator the registry changed; orchestrator always reconciles against `cameras:registry` regardless of payload contents |
 | `notify:last` | notifications | notifications | Hash of `{event_type: unix_ts}` — last-sent timestamps for cooldown gating; persisted so a dashboard restart doesn't bypass active cooldowns |
 
@@ -292,6 +295,7 @@ camera (where it makes semantic sense — events, system status).
 | `ai_state.py` | — | Shared AI state (DB refs, GPU flag, pending media) | n/a |
 | `notifications/` (package) | `/api` | Split into `endpoints.py` (router), `telegram_api.py` (send/broadcast wrappers + 429 retry), `frame.py` (snapshot helpers + `build_clip`), `scene.py` (MiniCPM-V describe_scene + prompts), `alerts.py` (notify_person/identified/vehicle/face_enrolled), `_shared.py` (config + cooldowns + auth gate). Package since 2026-05-19. | ✅ |
 | `bot_commands/` (package) | — | `_poller.py` (long-poll loop), `_dispatch.py` (17-command router), one file per command. Package since 2026-05-19 | ✅ |
+| `radars/` (package) | `/api/radars` | mmWave radar (HLK-LD2450). `crud.py` (register/list/delete radars), `live.py` (`/ws/radar` WebSocket — tails `radar:targets:<id>` via `asyncio.to_thread`-wrapped xread so it doesn't block the UDP listener), `udp_ingest.py` (asyncio DatagramProtocol on `:8081` — the Arduino fires frames here over UDP), `_shared.py` (token hash + rate limit). **No HTTP ingest** — see "why UDP" below | per-radar |
 | `recordings.py` | `/api/recordings` | DVR playback: `/dates`, `/segments`, `/stream/{date}/{segment}` all accept `?camera`. New `/cameras` endpoint lists every camera that has recordings on disk | ✅ |
 | `events.py` | `/api/events` | Event feed; `?camera=` filters or `all`/empty merges streams newest-first; per-event `camera_id` field; `resolve_event_snapshot_path()` helper walks per-camera dirs w/ legacy-flat fallback | ✅ |
 | `config.py` | `/api/config` | Per-camera config hash (`config:{camera_id}`); detection thresholds, notification toggles | ✅ |
@@ -322,6 +326,7 @@ camera (where it makes semantic sense — events, system status).
 | `index.html` | `/` | **Multi-camera grid view** (default home since May 2026). Mobile-responsive tiles, click → modal. Below the grid: Conditions, **Recent Activity** (aggregate event feed across all cameras with per-row 📷 camera badge), and Known Faces panels. |
 | `single.html` | `/single.html?camera=X` | Per-camera detailed dashboard. URL param scopes WebSocket + REST calls (config, zones, events, stats). Page title shows the camera's friendly name. `app.js` reads the param into `window.CAMERA_ID` and exposes `withCamera(url)` helper used by `zones.js`, `events.js`, etc. |
 | `cameras.html` | `/cameras.html` | Camera registry admin: list/add/edit/delete cameras + Test Connection button (ffprobe) |
+| `radar.html` | `/radar.html` | Live mmWave radar polar-grid view (HLK-LD2450). Canvas dots + trails + coordinate/speed labels, multi-radar dropdown, frame-rate pill. WebSocket-driven (`/ws/radar`). |
 | `ai.html` | `/ai.html` | AI chat + vision + DVR + image generation |
 | `monitoring.html` | `/monitoring.html` | System health + embedded Grafana |
 | `telegram.html` | `/telegram.html` | Telegram user management + access log |
@@ -716,11 +721,12 @@ services/
 │   │   ├── ollama_warmup.py    # Pulls chat model + warms GPU at startup
 │   │   ├── retention.py        # Daily prune of /data/snapshots and /data/events
 │   │   └── events.py           # Event stream consumer + Telegram broadcast + snapshot save
-│   ├── routes/          # ~16 route modules + 3 packages (ai_tools/, bot_commands/, notifications/)
+│   ├── routes/          # 16 route modules + 4 packages (ai_tools/, bot_commands/, notifications/, radars/)
 │   └── static/
 │       ├── index.html   # HOME: multi-camera grid view (mobile-responsive)
 │       ├── single.html  # Per-camera dashboard (/single.html?camera=X)
 │       ├── cameras.html # Camera registry admin UI
+│       ├── radar.html   # Live mmWave radar polar-grid view (HLK-LD2450)
 │       ├── ai.html / monitoring.html / telegram.html / setup.html / login.html
 │       ├── css/         # style.css (shared base) + ai/monitoring/setup page-specific
 │       ├── js/core/     # nav.js, auth.js — loaded on every authenticated page
@@ -797,6 +803,23 @@ args, result}]` alongside `reply`. The frontend renders a collapsible "show
 tool data" toggle under each assistant message that used tools, so the user
 can verify counts/identities against the raw tool output. Mitigation for
 Qwen 3 14B hallucinations on aggregate queries.
+
+**mmWave radar — why UDP, not HTTP (E1)** — the HLK-LD2450 radar attaches to an
+Arduino R4 WiFi, which fires target frames to a UDP listener bound inside the
+dashboard process (`routes/radars/udp_ingest.py`, port `8081/udp`). UDP was a
+deliberate architectural choice, not a convenience: the R4 WiFi's HTTP stack
+runs through an AT-command bridge to its ESP32-S3 co-processor at 115200 baud,
+with per-AT-command `vTaskDelay` overhead. That caps HTTP throughput at ~2-3 Hz
+regardless of batching — well below the radar's 10 Hz native rate (an HTTP
+ingest path was built first, in #103, then removed when it couldn't hit the
+rate; see arduino/uno-r4-wifi-usb-bridge#55). UDP bypasses the request/response
+wait and pays one AT command per packet, sustaining 55+ Hz on the same
+hardware; measured end-to-end at 9.8 Hz into Redis. For ephemeral, loss-tolerant
+position data, dropping a stale packet is correct — the next 100 ms supersedes.
+One subtlety: the `/ws/radar` browser viewer's blocking `xread` runs in
+`asyncio.to_thread()` so it can't starve the UDP listener of the event loop
+(without it, packets pile up in the kernel buffer and the WS tail misses every
+new entry). Full writeup in [CONTEXT.md §20](CONTEXT.md).
 
 For day-to-day operational details on AI tools, see [CONTEXT.md §9](CONTEXT.md).
 For the full audit + remediation log, see docs/history/PHASES.md.
