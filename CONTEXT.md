@@ -323,7 +323,7 @@ This is the biggest service. Read this section when working on UI, routes, or ba
 8. **auth_middleware** (~line 212) validates `vl_session` cookie via `validate_session`. Redirects to `/login.html` (HTML routes) or returns 401 (API routes).
 9. **`_setup_exempt()`** gate (~line 283) — if setup.json missing, only `/setup.html`, `/js/pages/setup.js`, `/css/setup.css`, `/api/setup/*`, `/api/auth/*`, `/static/*`, `/api/cameras*` are accessible. (After the 2026-05-19 static-folder reorg, JS/CSS now live under `/js/<group>/` and `/css/` subdirs respectively.)
 
-### 6.2 `routes/` — 15 router modules + 3 split packages (ai_tools, bot_commands, notifications) + 2 utility modules (ai_state, ai_prompts)
+### 6.2 `routes/` — 16 router modules + 4 split packages (ai_tools, bot_commands, notifications, radars) + 2 utility modules (ai_state, ai_prompts)
 
 The packages (`ai_tools/`, `bot_commands/`, `notifications/`) are former monoliths refactored on 2026-05-19; their public surface (router object, function names) is unchanged.
 
@@ -828,7 +828,7 @@ First tagged release after GHCR went live. Tracker identity-bearing tracks survi
   - `server.py` — FastAPI app + startup
   - `websocket.py` — `/ws/live` handler
   - `cameras.py` — `AVAILABLE_SLOTS` + helpers
-  - `routes/` — 15 router modules + 2 utility modules (ai_state, ai_prompts) + 3 split packages (ai_tools/, bot_commands/, notifications/); see §6.2
+  - `routes/` — 16 router modules + 2 utility modules (ai_state, ai_prompts) + 4 split packages (ai_tools/, bot_commands/, notifications/, radars/); see §6.2
   - `helpers/{env_writer,onvif_discovery,geometry}.py`
   - `pollers/{events,health,ollama_warmup,reminders,retention}.py`
   - `static/` — 8 HTML pages + JS/CSS in subdirs (see §6.5)
