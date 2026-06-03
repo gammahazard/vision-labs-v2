@@ -26,7 +26,7 @@ astral==3.2
 ollama>=0.6.2
 
 # Multipart form parsing (required for file uploads / img2img)
-python-multipart>=0.0.29
+python-multipart>=0.0.30
 
 # Image processing for PNG metadata embedding
 Pillow>=10.4.0
