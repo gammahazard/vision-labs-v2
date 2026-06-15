@@ -4,8 +4,8 @@
 # FastAPI serves the WebSocket + REST API, OpenCV draws detection overlays.
 
 # Web framework and ASGI server
-fastapi==0.136.3
-uvicorn[standard]==0.48.0
+fastapi==0.137.1
+uvicorn[standard]==0.49.0
 
 # Redis client for reading streams and config
 redis==5.3.1
@@ -26,7 +26,7 @@ astral==3.2
 ollama>=0.6.2
 
 # Multipart form parsing (required for file uploads / img2img)
-python-multipart>=0.0.29
+python-multipart>=0.0.32
 
 # Image processing for PNG metadata embedding
 Pillow>=10.4.0
